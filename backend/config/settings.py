@@ -162,9 +162,7 @@ if _redis_url:
         _redis_url = _redis_url.replace("redis://", "rediss://", 1)
     CELERY_BROKER_URL = _redis_url
     CELERY_RESULT_BACKEND = _redis_url
-    if _redis_url.startswith("rediss://"):
-        CELERY_BROKER_USE_SSL = True
-        CELERY_REDIS_BACKEND_USE_SSL = True
+    # rediss:// prefix in the URL handles TLS automatically via kombu
 else:
     CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
     CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
@@ -190,10 +188,14 @@ REST_FRAMEWORK = {
 
 # ── CORS ────────────────────────────────────────────────────────────
 
-CORS_ALLOWED_ORIGINS = os.environ.get(
-    "CORS_ALLOWED_ORIGINS",
-    "http://localhost:5173,http://localhost:3000",
-).split(",")
+CORS_ALLOWED_ORIGINS = [
+    o.strip().rstrip("/")
+    for o in os.environ.get(
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://localhost:3000",
+    ).split(",")
+    if o.strip()
+]
 
 # ── Security ────────────────────────────────────────────────────────
 
