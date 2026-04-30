@@ -163,8 +163,8 @@ if _redis_url:
     CELERY_BROKER_URL = _redis_url
     CELERY_RESULT_BACKEND = _redis_url
     if _redis_url.startswith("rediss://"):
-        CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": "CERT_NONE"}
-        CELERY_REDIS_BACKEND_USE_SSL = {"ssl_cert_reqs": "CERT_NONE"}
+        CELERY_BROKER_USE_SSL = True
+        CELERY_REDIS_BACKEND_USE_SSL = True
 else:
     CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
     CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
