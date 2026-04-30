@@ -1,8 +1,10 @@
 # Render Blueprint — defines the entire infrastructure
 # Docs: https://render.com/docs/blueprint-spec
 #
-# IMPORTANT: Before deploying, replace YOUR_VERCEL_URL below with your
-# actual Vercel frontend URL (e.g. https://payout-dashboard.vercel.app).
+# IMPORTANT: After deploying, set these env vars manually on the
+# payout-api, payout-worker, and payout-beat services:
+#   REDIS_URL = your Upstash Redis connection string
+#   CORS_ALLOWED_ORIGINS = your Vercel frontend URL
 
 services:
   # ── Django API Server ──────────────────────────────────────────
@@ -32,9 +34,8 @@ services:
           property: connectionString
       - key: REDIS_URL
         sync: false
-        value: "redis://YOUR_UPSTASH_URL:6379"
       - key: CORS_ALLOWED_ORIGINS
-        value: "https://YOUR_VERCEL_URL.vercel.app"
+        sync: false
       - key: PYTHON_VERSION
         value: "3.12.2"
 
@@ -52,7 +53,6 @@ services:
     envVars:
       - key: DJANGO_SECRET_KEY
         sync: false
-        value: "SET_SAME_SECRET_KEY_AS_API_SERVICE"
       - key: IS_PRODUCTION
         value: "1"
       - key: DATABASE_URL
@@ -61,7 +61,6 @@ services:
           property: connectionString
       - key: REDIS_URL
         sync: false
-        value: "redis://YOUR_UPSTASH_URL:6379"
       - key: PYTHON_VERSION
         value: "3.12.2"
 
@@ -79,7 +78,6 @@ services:
     envVars:
       - key: DJANGO_SECRET_KEY
         sync: false
-        value: "SET_SAME_SECRET_KEY_AS_API_SERVICE"
       - key: IS_PRODUCTION
         value: "1"
       - key: DATABASE_URL
@@ -88,7 +86,6 @@ services:
           property: connectionString
       - key: REDIS_URL
         sync: false
-        value: "redis://YOUR_UPSTASH_URL:6379"
       - key: PYTHON_VERSION
         value: "3.12.2"
 
