@@ -1,13 +1,12 @@
-# Render Blueprint — defines the entire infrastructure
-# Docs: https://render.com/docs/blueprint-spec
+# Render Blueprint
+# Free tier doesn't support background workers, so Celery worker
+# and beat run as subprocesses inside the web service.
 #
-# IMPORTANT: After deploying, set these env vars manually on the
-# payout-api, payout-worker, and payout-beat services:
+# After deploying, set these env vars on payout-api:
 #   REDIS_URL = your Upstash Redis connection string
 #   CORS_ALLOWED_ORIGINS = your Vercel frontend URL
 
 services:
-  # ── Django API Server ──────────────────────────────────────────
   - type: web
     name: payout-api
     runtime: python
@@ -20,7 +19,8 @@ services:
       cd backend
       python manage.py migrate
       python manage.py seed_data
-      gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 3 --threads 2
+      celery -A config worker -B -l info -c 2 &
+      gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 2
     envVars:
       - key: DJANGO_SECRET_KEY
         generateValue: true
@@ -35,56 +35,6 @@ services:
       - key: REDIS_URL
         sync: false
       - key: CORS_ALLOWED_ORIGINS
-        sync: false
-      - key: PYTHON_VERSION
-        value: "3.12.2"
-
-  # ── Celery Worker ──────────────────────────────────────────────
-  - type: worker
-    name: payout-worker
-    runtime: python
-    plan: free
-    buildCommand: |
-      cd backend
-      pip install -r requirements.txt
-    startCommand: |
-      cd backend
-      celery -A config worker -l info -c 2
-    envVars:
-      - key: DJANGO_SECRET_KEY
-        generateValue: true
-      - key: IS_PRODUCTION
-        value: "1"
-      - key: DATABASE_URL
-        fromDatabase:
-          name: payout-db
-          property: connectionString
-      - key: REDIS_URL
-        sync: false
-      - key: PYTHON_VERSION
-        value: "3.12.2"
-
-  # ── Celery Beat Scheduler ──────────────────────────────────────
-  - type: worker
-    name: payout-beat
-    runtime: python
-    plan: free
-    buildCommand: |
-      cd backend
-      pip install -r requirements.txt
-    startCommand: |
-      cd backend
-      celery -A config beat -l info
-    envVars:
-      - key: DJANGO_SECRET_KEY
-        generateValue: true
-      - key: IS_PRODUCTION
-        value: "1"
-      - key: DATABASE_URL
-        fromDatabase:
-          name: payout-db
-          property: connectionString
-      - key: REDIS_URL
         sync: false
       - key: PYTHON_VERSION
         value: "3.12.2"
