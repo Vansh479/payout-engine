@@ -157,9 +157,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 _redis_url = os.environ.get("REDIS_URL", "")
 if _redis_url:
+    # Upstash requires TLS. Rewrite redis:// → rediss:// automatically.
+    if IS_PRODUCTION and _redis_url.startswith("redis://"):
+        _redis_url = _redis_url.replace("redis://", "rediss://", 1)
     CELERY_BROKER_URL = _redis_url
     CELERY_RESULT_BACKEND = _redis_url
-    # Upstash requires TLS — rediss:// enables it automatically
     if _redis_url.startswith("rediss://"):
         CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": "CERT_NONE"}
         CELERY_REDIS_BACKEND_USE_SSL = {"ssl_cert_reqs": "CERT_NONE"}
