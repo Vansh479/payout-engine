@@ -1,13 +1,17 @@
 """
-Django settings for Playto Payout Engine.
+Django settings for Payout Engine.
 
-Security-focused configuration for a production money-moving system.
+Supports both local development (docker-compose) and Render production.
+Set IS_PRODUCTION=1 to enable production security settings.
 """
 import os
+import sys
 from pathlib import Path
 from datetime import timedelta
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# ── Core ────────────────────────────────────────────────────────────
 
 SECRET_KEY = os.environ.get(
     "DJANGO_SECRET_KEY",
@@ -15,8 +19,16 @@ SECRET_KEY = os.environ.get(
 )
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
+IS_PRODUCTION = os.environ.get("IS_PRODUCTION", "0") == "1"
 
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "*").split(",")
+# Render sets RENDER_EXTERNAL_HOSTNAME automatically
+if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+    ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
+
+# Trust Render's proxy for HTTPS detection
+if IS_PRODUCTION:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -63,20 +75,56 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# PostgreSQL — required for select_for_update and atomic money operations
-DATABASES = {
-    "default": {
+# ── Database ────────────────────────────────────────────────────────
+# Supports DATABASE_URL (Render format) or individual env vars (docker-compose)
+
+import re
+
+def _parse_db_url(url: str) -> dict:
+    """Parse a DATABASE_URL into Django DB config."""
+    # Format: postgres://USER:PASSWORD@HOST:PORT/NAME
+    m = re.match(
+        r"postgres(?:ql)?://(?P<USER>[^:]+):(?P<PASSWORD>[^@]+)"
+        r"@(?P<HOST>[^:/]+):?(?P<PORT>\d+)?/(?P<NAME>.+)",
+        url,
+    )
+    if not m:
+        raise ValueError(f"Invalid DATABASE_URL: {url}")
+    return {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("POSTGRES_DB", "playto"),
-        "USER": os.environ.get("POSTGRES_USER", "playto"),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "playto"),
-        "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
-        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-        "OPTIONS": {},
-        "CONN_MAX_AGE": 60,
-        "CONN_HEALTH_CHECKS": True,
+        "NAME": m.group("NAME"),
+        "USER": m.group("USER"),
+        "PASSWORD": m.group("PASSWORD"),
+        "HOST": m.group("HOST"),
+        "PORT": m.group("PORT") or "5432",
     }
-}
+
+_db_url = os.environ.get("DATABASE_URL")
+if _db_url:
+    DATABASES = {
+        "default": {
+            **_parse_db_url(_db_url),
+            "CONN_MAX_AGE": 60,
+            "CONN_HEALTH_CHECKS": True,
+            "OPTIONS": {},
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ.get("POSTGRES_DB", "playto"),
+            "USER": os.environ.get("POSTGRES_USER", "playto"),
+            "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "playto"),
+            "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
+            "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+            "CONN_MAX_AGE": 60,
+            "CONN_HEALTH_CHECKS": True,
+            "OPTIONS": {},
+        }
+    }
+
+# ── Auth ────────────────────────────────────────────────────────────
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -85,10 +133,14 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+# ── Internationalization ────────────────────────────────────────────
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Kolkata"
 USE_I18N = False
 USE_TZ = True
+
+# ── Static Files ────────────────────────────────────────────────────
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
@@ -100,20 +152,28 @@ STORAGES = {
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# Celery configuration
-CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
-CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
+# ── Celery ──────────────────────────────────────────────────────────
+# Supports REDIS_URL (Render/Upstash format) or individual env vars
+
+_redis_url = os.environ.get("REDIS_URL", "")
+if _redis_url:
+    CELERY_BROKER_URL = _redis_url
+    CELERY_RESULT_BACKEND = _redis_url
+else:
+    CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
+    CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
+
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "Asia/Kolkata"
 CELERY_TASK_TIME_LIMIT = 300
 CELERY_TASK_SOFT_TIME_LIMIT = 240
-# Retry on worker crash — important for payout integrity
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 
-# DRF
+# ── DRF ─────────────────────────────────────────────────────────────
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": [],
@@ -122,27 +182,28 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "config.exceptions.custom_exception_handler",
 }
 
-# CORS — restrict in production
-CORS_ALLOW_ALL_ORIGINS = DEBUG
+# ── CORS ────────────────────────────────────────────────────────────
+
 CORS_ALLOWED_ORIGINS = os.environ.get(
-    "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:3000"
+    "CORS_ALLOWED_ORIGINS",
+    "http://localhost:5173,http://localhost:3000",
 ).split(",")
 
-# Security hardening
+# ── Security ────────────────────────────────────────────────────────
+
 SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
-SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
-SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_HSTS_PRELOAD = True
-SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SECURE = not DEBUG
+SECURE_HSTS_SECONDS = 31536000 if IS_PRODUCTION else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = IS_PRODUCTION
+SECURE_HSTS_PRELOAD = IS_PRODUCTION
+SESSION_COOKIE_SECURE = IS_PRODUCTION
+CSRF_COOKIE_SECURE = IS_PRODUCTION
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 
-# Idempotency key expiry
-IDEMPOTENCY_KEY_TTL = timedelta(hours=24)
+# ── Application ─────────────────────────────────────────────────────
 
-# Payout retry configuration
+IDEMPOTENCY_KEY_TTL = timedelta(hours=24)
 PAYOUT_MAX_RETRIES = 3
 PAYOUT_STUCK_THRESHOLD_SECONDS = 30
