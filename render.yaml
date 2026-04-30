@@ -52,7 +52,7 @@ services:
       celery -A config worker -l info -c 2
     envVars:
       - key: DJANGO_SECRET_KEY
-        sync: false
+        generateValue: true
       - key: IS_PRODUCTION
         value: "1"
       - key: DATABASE_URL
@@ -77,7 +77,7 @@ services:
       celery -A config beat -l info
     envVars:
       - key: DJANGO_SECRET_KEY
-        sync: false
+        generateValue: true
       - key: IS_PRODUCTION
         value: "1"
       - key: DATABASE_URL
