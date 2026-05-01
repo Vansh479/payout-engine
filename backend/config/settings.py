@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "corsheaders",
+    "django_celery_results",
     "accounts",
     "payout",
 ]
@@ -155,23 +156,25 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ── Celery ──────────────────────────────────────────────────────────
 # Supports REDIS_URL (Render/Upstash format) or individual env vars
 
+# Celery: Redis locally, PostgreSQL on Render.
+# Kombu SQLAlchemy transport queues tasks in PostgreSQL, avoiding
+# the need for an external Redis service on free-tier hosting.
 _redis_url = os.environ.get("REDIS_URL", "")
-if _redis_url:
-    # Upstash requires TLS. Rewrite redis:// → rediss:// automatically.
-    if IS_PRODUCTION and _redis_url.startswith("redis://"):
-        _redis_url = _redis_url.replace("redis://", "rediss://", 1)
-    CELERY_BROKER_URL = _redis_url
-    CELERY_RESULT_BACKEND = _redis_url
-    # rediss:// prefix in the URL handles TLS automatically via kombu
+if IS_PRODUCTION:
+    # Use PostgreSQL as both broker and result backend
+    _db_url = os.environ.get("DATABASE_URL", "")
+    CELERY_BROKER_URL = _db_url.replace("postgresql://", "sqla+postgresql://", 1)
+    CELERY_RESULT_BACKEND = "django-db"
 else:
-    CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
-    CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
+    CELERY_BROKER_URL = _redis_url or "redis://localhost:6379/0"
+    CELERY_RESULT_BACKEND = _redis_url or "redis://localhost:6379/0"
 
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "Asia/Kolkata"
 CELERY_TASK_TIME_LIMIT = 300
+CELERY_RESULT_EXTENDED = True
 CELERY_TASK_SOFT_TIME_LIMIT = 240
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
