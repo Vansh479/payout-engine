@@ -151,11 +151,14 @@ def request_payout(
         # Lock the merchant row. This is the key primitive that prevents
         # concurrent overdraw. Any other transaction trying to lock this
         # same merchant row will block until we commit or rollback.
-        merchant = (
-            Merchant.objects
-            .select_for_update()
-            .get(pk=merchant_id)
-        )
+        try:
+            merchant = (
+                Merchant.objects
+                .select_for_update()
+                .get(pk=merchant_id)
+            )
+        except Merchant.DoesNotExist:
+            raise ValueError(f"Merchant with id {merchant_id} not found")
 
         # Re-check idempotency inside the transaction. Another concurrent
         # request may have created the payout between our first check and
